@@ -397,3 +397,73 @@ test "impl with a static method" {
     ),
   )
 }
+
+///|
+test "simple macro substitution repeats the captured ident" {
+  inspect(
+    one("macro_rules double { ($x: ident) => { $x $x } }\ndef f = double a"),
+    content=(
+      #|def f() : _ = (a a)
+    ),
+  )
+}
+
+///|
+test "raw fragment captures a whole expression" {
+  inspect(
+    one("macro_rules par { ($x: raw) => { ( $x ) } }\ndef f = par a + b"),
+    content=(
+      #|def f() : _ = (a.+ b)
+    ),
+  )
+}
+
+///|
+test "nullary macro expands to an atom" {
+  inspect(
+    one("macro_rules mkzero { () => { Nat.zero } }\ndef f = mkzero"),
+    content=(
+      #|def f() : _ = Nat.zero
+    ),
+  )
+}
+
+///|
+test "macro repetition fans out over captures" {
+  inspect(
+    one("macro_rules both { ($($x: ident)*) => { $($x)* } }\ndef f = both a b"),
+    content=(
+      #|def f() : _ = (a b)
+    ),
+  )
+}
+
+///|
+test "declaration-level macro expands to a def" {
+  let ds = try! @parser.parse(
+    "macro_rules alias { ($x: ident) => { def $x = zero } }\nalias two",
+  )
+  inspect(
+    ds.length(),
+    content=(
+      #|1
+    ),
+  )
+  inspect(
+    ds[0].pretty(),
+    content=(
+      #|def two() : _ = zero
+    ),
+  )
+}
+
+///|
+test "macro definitions produce no declarations" {
+  let ds = try! @parser.parse("macro_rules r { () => { zero } }")
+  inspect(
+    ds.length(),
+    content=(
+      #|0
+    ),
+  )
+}

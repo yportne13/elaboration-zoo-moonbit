@@ -10,6 +10,7 @@ MoonBit port of the upstream `src/L13a_hybrid/parser/` (lexer + AST + grammar).
 | `lexer.mbt` | `preprocess` comment stripper and the lexer: operator runs (`->`, `=>`, `:=`, `\\`), string literals with escapes, macro metavariables (`$x`), holes vs `_1` identifiers, digit runs, `EndLine` tokens, Verilog atoms (`8'h2A`, `{a, b}`, `&a`) |
 | `ast.mbt` | `Icit` / `Either` / `Span` / `Pattern` / `Raw` / `Decl`, mirroring upstream `syntax.rs` |
 | `parser.mbt` | recursive descent with backtracking: atoms, application spines (`f a`, `f(a, b)`, `f[A, x = b]`), the upstream binding-power table for prefix/infix operators and `?` mux, λ and Π binders, `let` (including tuple destructuring), `match` arms, struct/constructor patterns, `new`, `where` desugaring to implicit parameters, `def` / `enum` / `struct` / `println` / `#[derive(...)]`, plus `trait` (supertraits, associated types desugared to `outParam` parameters, default bodies), `class` (fields / methods / statements, `impl` header) and `impl` (for-form and inherent form with its synthesized `$inherent` trait) |
+| `macro.mbt` | `macro_rules`: matcher tree (`$x:ident/raw/params`, literal tokens, `$(...)* + ?` groups), transcriber splicing with capture substitution and repetition fan-out, the built-in `stringify`, and expansion hooks in `p_raw` / `p_decl` with a 64-level depth budget |
 | `pretty.mbt` | compact S-expression rendering used by diagnostics and tests |
 
 ## Deliberate differences from upstream
@@ -21,14 +22,26 @@ MoonBit port of the upstream `src/L13a_hybrid/parser/` (lexer + AST + grammar).
 - **Identifiers are ASCII**: upstream uses Unicode `is_alphabetic`; no real
   program in the corpus depends on it.
 
-## Not ported yet — this fails loudly
+## Macro invocation semantics
 
-`macro_rules` (definition, matcher, transcriber and expansion) raises
-`ParseErr` with an explicit "not ported yet" message. It is the next
-milestone; nothing is silently dropped (a program using it is rejected,
-not half-parsed). Everything else in the L13a surface grammar is accepted.
+A macro call is `name` followed by whatever its matcher expects; the call
+site does not get extra parentheses. `twice x` expands, `twice(x)` does not
+(the matcher sees `(` and fails, so the call falls back to ordinary
+application — same as upstream). A macro whose expansion starts with its own
+name recurses until the depth budget (64) stops it with an explicit error.
+
+Nested `$f:Name` fragments invoke another macro from inside a matcher; the
+expansion record used by the LSP (`MacroExpansionInfo`) is not ported, since
+this package only produces the AST.
+
+## Not ported yet
+
+Nothing in the surface grammar is rejected as unimplemented any more. The LSP
+expansion records and cross-file macro tables (`#[macro_export]` export
+lists, `parser_with_macros`) are not ported: `parse` handles one file at a
+time.
 
 ## Tests
 
-`moon test` — 51 tests covering lexing, preprocessing and parsing; each
+`moon test` — 57 tests covering lexing, preprocessing and parsing; each
 expected AST is reviewed against upstream behaviour, not regenerated blindly.

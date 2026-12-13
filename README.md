@@ -7,10 +7,11 @@ A [MoonBit](https://www.moonbitlang.com/) rewrite of the **L13a** compiler layer
 dependently typed language in the Martin-Löf tradition, elaborated with normalization by
 evaluation, and carrying a SpinalHDL-flavoured hardware surface.
 
-> **Status: parser.** The lexer, the AST and the full declaration grammar — including
-> `trait` / `class` / `impl` — live in [`src/parser`](src/parser/README.md), with
-> 51 tests pinned to upstream behaviour. `macro_rules` expansion is the last missing
-> piece and fails loudly instead of half-parsing.
+> **Status: parser complete.** The lexer, the AST, the full declaration grammar
+> (`def` / `enum` / `struct` / `trait` / `class` / `impl` / `#[derive]`) and
+> `macro_rules` with matcher/transcriber/expansion live in
+> [`src/parser`](src/parser/README.md), with 57 tests pinned to upstream behaviour.
+> No surface construct is rejected as unimplemented.
 
 ## What L13a is
 
@@ -45,7 +46,7 @@ Two secondary motivations:
 
 - [x] CI: `moon fmt` + `moon check --deny-warn` + `moon test` on Linux and Windows
 - [x] Lexer, AST, expression/pattern grammar and declarations ([`src/parser`](src/parser/README.md))
-- [ ] `macro_rules`: matcher, transcriber and expansion (the last grammar gap)
+- [x] `macro_rules`: matcher, transcriber and expansion
 - [ ] Value layer: terms, values, force / quote / rename (the `L01_nbe` benchmark shape)
 - [ ] Bidirectional elaboration: metas, pattern unification, implicits, pruning
 - [ ] Dependent pattern matching and coverage checking

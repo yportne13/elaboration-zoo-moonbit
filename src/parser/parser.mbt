@@ -17,12 +17,26 @@ pub(all) struct Parser {
   toks : Array[Token]
   mut pos : Int32
   mut furthest : Int32
+  /// Registered `macro_rules` (association list; upstream keeps a map).
+  mut macros : Array[(String, Array[MacroRule])]
+  /// Current nesting depth of macro expansion.
+  mut macro_depth : Int32
+}
+
+///|
+fn builtin_macros() -> Array[(String, Array[MacroRule])] {
+  let empty_name = Spanned::{ span: Span::new(0, 0), text: "", }
+  let rule = MacroRule::{
+    matcher: MMetavar(empty_name, MFIdent),
+    transcriber: TBuiltIn,
+  }
+  [("stringify", [rule])]
 }
 
 ///|
 /// Create a parser over a token stream.
 pub fn Parser::new(toks : Array[Token]) -> Parser {
-  { toks, pos: 0, furthest: 0, }
+  { toks, pos: 0, furthest: 0, macros: builtin_macros(), macro_depth: 0, }
 }
 
 ///|
@@ -1187,6 +1201,11 @@ fn Pattern::to_impl(self : Pattern) -> Pattern {
 
 ///|
 fn Parser::p_raw(self : Parser) -> Raw raise ParseErr {
+  // Macros expand before anything else, exactly as upstream.
+  match self.try_expand_raw() {
+    Some(v) => return v
+    None => ()
+  }
   match self.attempt(p => p.p_lam()) {
     Some(v) => return v
     None => ()
@@ -2146,6 +2165,10 @@ fn Parser::p_impl(self : Parser) -> Decl raise ParseErr {
 
 ///|
 fn Parser::p_decl_plain(self : Parser) -> Decl raise ParseErr {
+  match self.try_expand_decl() {
+    Some(d) => return d
+    None => ()
+  }
   if self.at(Op) && self.cur().text == "#" {
     let traits = self.p_derive_attr()
     self.skip_endlines()
@@ -2180,19 +2203,16 @@ fn Parser::p_decl_plain(self : Parser) -> Decl raise ParseErr {
     Some(d) => return d
     None => ()
   }
-  if self.at(MacroKeyword) {
-    self.fail("`macro_rules` is not ported yet")
-  }
   self.fail("expect declaration")
   Decl::Println(Raw::Hole)
 }
 
 ///|
-fn Parser::p_top(self : Parser) -> Decl raise ParseErr {
-  if self.at(MacroKeyword) {
-    self.fail("`macro_rules` is not ported yet")
+fn Parser::p_top(self : Parser) -> Decl? raise ParseErr {
+  match self.attempt(p => p.p_macro_def()) {
+    Some(_) => None
+    None => Some(self.p_decl_plain())
   }
-  self.p_decl_plain()
 }
 
 ///|
@@ -2207,13 +2227,19 @@ pub fn parse(src : String) -> Array[Decl] raise ParseErr {
   if p.at(Eof) {
     return decls
   }
-  decls.push(p.p_top())
+  match p.p_top() {
+    Some(d) => decls.push(d)
+    None => ()
+  }
   while p.at(EndLine) {
     p.skip_endlines()
     if p.at(Eof) {
       break
     }
-    decls.push(p.p_top())
+    match p.p_top() {
+      Some(d) => decls.push(d)
+      None => ()
+    }
   }
   if !p.at(Eof) {
     let t = p.cur()
