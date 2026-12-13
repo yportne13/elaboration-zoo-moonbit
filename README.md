@@ -1,5 +1,7 @@
 # elaboration-zoo-moonbit
 
+[![CI](https://github.com/yportne13/elaboration-zoo-moonbit/actions/workflows/ci.yml/badge.svg)](https://github.com/yportne13/elaboration-zoo-moonbit/actions/workflows/ci.yml)
+
 A [MoonBit](https://www.moonbitlang.com/) rewrite of the **L13a** compiler layer of
 [elaboration-zoo-lsp](https://github.com/yportne13/elaboration-zoo-lsp) — *Typort*, a
 dependently typed language in the Martin-Löf tradition, elaborated with normalization by
@@ -41,7 +43,7 @@ Two secondary motivations:
 
 ## Roadmap
 
-- [ ] CI: `moon check` + `moon test` on every push
+- [x] CI: `moon fmt` + `moon check --deny-warn` + `moon test` on Linux and Windows
 - [ ] Value layer: terms, values, force / quote / rename (the `L01_nbe` benchmark shape)
 - [ ] Reader → core syntax, covering the surface forms L13a accepts
 - [ ] Bidirectional elaboration: metas, pattern unification, implicits, pruning
@@ -70,6 +72,8 @@ moon check
 moon test
 moon run cmd/main
 ```
+
+Verified with `moon 0.1.20261207` on Windows and in CI on Linux.
 
 ## Licence
 
