@@ -397,7 +397,14 @@ fn Parser::p_transcriber_flat(self : Parser) -> MacroTranscriber raise ParseErr 
   let mut done = false
   while !done && self.pos < self.toks.length() {
     let k = self.peek()
-    if k == Eof || k == RParen || k == RCurly || k == Semi {
+    let closes_group = k == RParen &&
+      self.peek_at(1) == Op &&
+      (
+        self.toks[self.pos + 1].text == "*" ||
+        self.toks[self.pos + 1].text == "+" ||
+        self.toks[self.pos + 1].text == "?"
+      )
+    if k == Eof || k == RCurly || closes_group {
       done = true
     } else if k == EndLine && self.peek_at(1) == RCurly {
       done = true
@@ -471,6 +478,7 @@ fn Parser::p_macro_def(self : Parser) -> Unit raise ParseErr {
       done = true
     }
   }
+  self.skip_endlines()
   if self.peek() != RCurly {
     self.fail("expect `}`")
   }
@@ -586,6 +594,9 @@ fn Parser::match_one(
                 caps.push(more[i])
                 i = i + 1
               }
+              if self.at(EndLine) {
+                self.pos = self.pos + 1
+              }
             }
           None => done = true
         }
@@ -619,6 +630,9 @@ fn Parser::match_one(
               while j < more.length() {
                 caps.push(more[j])
                 j = j + 1
+              }
+              if self.at(EndLine) {
+                self.pos = self.pos + 1
               }
             }
           None => done = true

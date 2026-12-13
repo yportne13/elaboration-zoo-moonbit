@@ -43,5 +43,9 @@ time.
 
 ## Tests
 
-`moon test` — 57 tests covering lexing, preprocessing and parsing; each
-expected AST is reviewed against upstream behaviour, not regenerated blindly.
+`moon test` — 59 tests covering lexing, preprocessing, parsing and macro
+expansion; each expected AST is reviewed against upstream behaviour, not
+regenerated blindly. `prelude_calc_test.mbt` embeds the verbatim upstream
+`src/prelude/core/calc.typort` and checks that it parses and that a two-step
+`calc` chain expands into the same let chain the upstream design doc
+specifies.

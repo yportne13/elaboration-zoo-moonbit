@@ -10,7 +10,7 @@ evaluation, and carrying a SpinalHDL-flavoured hardware surface.
 > **Status: parser complete.** The lexer, the AST, the full declaration grammar
 > (`def` / `enum` / `struct` / `trait` / `class` / `impl` / `#[derive]`) and
 > `macro_rules` with matcher/transcriber/expansion live in
-> [`src/parser`](src/parser/README.md), with 57 tests pinned to upstream behaviour.
+> [`src/parser`](src/parser/README.md), with 59 tests pinned to upstream behaviour (including the real `calc` prelude).
 > No surface construct is rejected as unimplemented.
 
 ## What L13a is

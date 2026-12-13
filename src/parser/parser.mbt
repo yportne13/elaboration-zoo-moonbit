@@ -2169,11 +2169,14 @@ fn Parser::p_decl_plain(self : Parser) -> Decl raise ParseErr {
     Some(d) => return d
     None => ()
   }
-  if self.at(Op) && self.cur().text == "#" {
-    let traits = self.p_derive_attr()
-    self.skip_endlines()
-    let inner = self.p_decl_plain()
-    return Decl::Derive(DeriveDecl::{ traits, decl: inner, })
+  // `#[derive(...)]` is optional: `#[macro_export]` also starts with `#`.
+  match self.attempt(p => p.p_derive_attr()) {
+    Some(traits) => {
+      self.skip_endlines()
+      let inner = self.p_decl_plain()
+      return Decl::Derive(DeriveDecl::{ traits, decl: inner, })
+    }
+    None => ()
   }
   match self.attempt(p => p.p_def()) {
     Some(d) => return d
