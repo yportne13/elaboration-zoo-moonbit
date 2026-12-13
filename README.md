@@ -7,10 +7,10 @@ A [MoonBit](https://www.moonbitlang.com/) rewrite of the **L13a** compiler layer
 dependently typed language in the Martin-Löf tradition, elaborated with normalization by
 evaluation, and carrying a SpinalHDL-flavoured hardware surface.
 
-> **Status: scaffold.** The port has not started. This repository holds the build
-> metadata, the directory layout, the licence — and this description of what is going to
-> be built. That is deliberate: the skeleton has to exist before the first line of
-> language code.
+> **Status: parser first cut.** The lexer, the AST and the expression/pattern grammar
+> live in [`src/parser`](src/parser/README.md), with 38 tests pinned to upstream
+> behaviour. `trait` / `class` / `impl` declarations and `macro_rules` expansion
+> are not ported yet and fail loudly instead of half-parsing.
 
 ## What L13a is
 
@@ -44,8 +44,9 @@ Two secondary motivations:
 ## Roadmap
 
 - [x] CI: `moon fmt` + `moon check --deny-warn` + `moon test` on Linux and Windows
+- [x] Lexer, AST and expression/pattern grammar ([`src/parser`](src/parser/README.md))
+- [ ] Declarations still missing: `trait` / `class` / `impl` and `macro_rules`
 - [ ] Value layer: terms, values, force / quote / rename (the `L01_nbe` benchmark shape)
-- [ ] Reader → core syntax, covering the surface forms L13a accepts
 - [ ] Bidirectional elaboration: metas, pattern unification, implicits, pruning
 - [ ] Dependent pattern matching and coverage checking
 - [ ] `trait`/`impl` typeclass solving, `macro_rules`, qualified dispatch
@@ -57,7 +58,7 @@ Two secondary motivations:
 ```
 moon.mod
 cmd/main/         # CLI entry point (placeholder)
-src/              # the port itself — not started yet
+src/parser/       # lexer, AST, grammar (partial — see src/parser/README.md)
 ```
 
 Planned package split: `src/l13a/` for the core (parser, elaboration, unification, values)
