@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit
+        uses: hustcer/setup-moonbit@v1
+
+      - name: Toolchain version
+        run: moon version
+
+      - name: Format
+        run: moon fmt
+
+      - name: Formatting is committed
+        run: git diff --exit-code
+
+      - name: Type check
+        run: moon check --deny-warn
+
+      - name: Test
+        run: moon test
+
+      - name: Run CLI
+        run: moon run cmd/main
