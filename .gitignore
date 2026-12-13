@@ -1,0 +1,10 @@
+# MoonBit build artifacts
+target/
+_build/
+.mooncakes/
+*.mbti
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
