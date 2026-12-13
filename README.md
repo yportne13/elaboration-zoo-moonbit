@@ -7,10 +7,10 @@ A [MoonBit](https://www.moonbitlang.com/) rewrite of the **L13a** compiler layer
 dependently typed language in the Martin-Löf tradition, elaborated with normalization by
 evaluation, and carrying a SpinalHDL-flavoured hardware surface.
 
-> **Status: parser first cut.** The lexer, the AST and the expression/pattern grammar
-> live in [`src/parser`](src/parser/README.md), with 38 tests pinned to upstream
-> behaviour. `trait` / `class` / `impl` declarations and `macro_rules` expansion
-> are not ported yet and fail loudly instead of half-parsing.
+> **Status: parser.** The lexer, the AST and the full declaration grammar — including
+> `trait` / `class` / `impl` — live in [`src/parser`](src/parser/README.md), with
+> 51 tests pinned to upstream behaviour. `macro_rules` expansion is the last missing
+> piece and fails loudly instead of half-parsing.
 
 ## What L13a is
 
@@ -44,8 +44,8 @@ Two secondary motivations:
 ## Roadmap
 
 - [x] CI: `moon fmt` + `moon check --deny-warn` + `moon test` on Linux and Windows
-- [x] Lexer, AST and expression/pattern grammar ([`src/parser`](src/parser/README.md))
-- [ ] Declarations still missing: `trait` / `class` / `impl` and `macro_rules`
+- [x] Lexer, AST, expression/pattern grammar and declarations ([`src/parser`](src/parser/README.md))
+- [ ] `macro_rules`: matcher, transcriber and expansion (the last grammar gap)
 - [ ] Value layer: terms, values, force / quote / rename (the `L01_nbe` benchmark shape)
 - [ ] Bidirectional elaboration: metas, pattern unification, implicits, pruning
 - [ ] Dependent pattern matching and coverage checking

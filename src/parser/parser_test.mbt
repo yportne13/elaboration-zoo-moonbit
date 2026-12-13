@@ -265,3 +265,135 @@ test "leftover tokens are rejected" {
     ),
   )
 }
+
+///|
+test "trait with a method signature" {
+  inspect(
+    one("trait Show {\n  def show(x: A): Str\n}"),
+    content=(
+      #|trait Show() { def show(x : A) : Str; }
+    ),
+  )
+}
+
+///|
+test "trait with supertraits" {
+  inspect(
+    one("trait Ord: Eq + Show {\n  def cmp(x: A, y: A): Nat\n}"),
+    content=(
+      #|trait Ord() : Eq + Show { def cmp(x : A, y : A) : Nat; }
+    ),
+  )
+}
+
+///|
+test "trait method default body" {
+  inspect(
+    one("trait Show {\n  def show(x: A): Str = x\n}"),
+    content=(
+      #|trait Show() { def show(x : A) : Str = x; }
+    ),
+  )
+}
+
+///|
+test "trait associated type becomes an implicit parameter" {
+  inspect(
+    one("trait Functor {\n  type Elem\n  def map(x: A): A\n}"),
+    content=(
+      #|trait Functor([Elem: (outParam Type 0)]) { type Elem; def map(x : A) : A; }
+    ),
+  )
+}
+
+///|
+test "trait associated type with default" {
+  inspect(
+    one("trait Functor {\n  type Elem = Nat\n}"),
+    content=(
+      #|trait Functor([Elem: (outParam Type 0)]) { type Elem = Nat; }
+    ),
+  )
+}
+
+///|
+test "trait with its own implicit parameters" {
+  inspect(
+    one("trait Show[A] {\n  def show(x: A): Str\n}"),
+    content=(
+      #|trait Show([A]) { def show(x : A) : Str; }
+    ),
+  )
+}
+
+///|
+test "impl for a concrete type" {
+  inspect(
+    one("impl Show for Nat {\n  def show(x: Nat): Str = x\n}"),
+    content=(
+      #|impl() Show for Nat { def show(x : Nat) : Str = x; }
+    ),
+  )
+}
+
+///|
+test "impl with trait arguments" {
+  inspect(
+    one("impl Show[Nat] for Bool {\n  def show(x: Bool): Str = x\n}"),
+    content=(
+      #|impl() Show[Nat] for Bool { def show(x : Bool) : Str = x; }
+    ),
+  )
+}
+
+///|
+test "inherent impl" {
+  inspect(
+    one("impl Nat {\n  def inc(x: Nat): Nat = x\n}"),
+    content=(
+      #|impl() Nat { def inc(x : Nat) : Nat = x; }
+    ),
+  )
+}
+
+///|
+test "class with a field and a method" {
+  inspect(
+    one("class Adder {\n  let width = 8\n  def add(x: Nat): Nat = x\n}"),
+    content=(
+      #|class Adder() { let width = (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ Nat.zero)))))))); def add(x : Nat) : Nat = x; }
+    ),
+  )
+}
+
+///|
+test "class with a trait header" {
+  inspect(
+    one("class Foo impl Show {\n  def show(x: Foo): Str = x\n}"),
+    content=(
+      #|class Foo() impl Show { def show(x : Foo) : Str = x; }
+    ),
+  )
+}
+
+///|
+test "impl with an associated type assignment" {
+  inspect(
+    one(
+      "impl Functor for Nat {\n  type Elem = Nat\n  def map(x: Nat): Nat = x\n}",
+    ),
+    content=(
+      #|impl() Functor for Nat { type Elem = Nat; def map(x : Nat) : Nat = x; }
+    ),
+  )
+}
+
+///|
+test "impl with a static method" {
+  inspect(
+    one("impl Nat {\n  static def mk(x: Nat): Nat = x\n}"),
+    content=(
+      #|impl() Nat { static def mk(x : Nat) : Nat = x; }
+    ),
+  )
+}

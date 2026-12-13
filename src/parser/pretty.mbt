@@ -168,40 +168,99 @@ pub fn Raw::pretty(self : Raw) -> String {
 }
 
 ///|
+fn write_binders(sb : StringBuilder, bs : Array[Binder]) -> Unit {
+  sb.write_string("(")
+  let mut i = 0
+  while i < bs.length() {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    let b = bs[i]
+    match b.icit {
+      Icit::Impl => {
+        sb.write_string("[" + b.name.text)
+        match b.ty {
+          Raw::Hole => ()
+          t => {
+            sb.write_string(": ")
+            write_raw(sb, t)
+          }
+        }
+        sb.write_string("]")
+      }
+      Icit::Expl => {
+        sb.write_string(b.name.text + " : ")
+        write_raw(sb, b.ty)
+      }
+    }
+    i = i + 1
+  }
+  sb.write_string(")")
+}
+
+///|
+fn write_def(sb : StringBuilder, d : DefDecl) -> Unit {
+  sb.write_string("def " + d.name.text)
+  write_binders(sb, d.params)
+  sb.write_string(" : ")
+  write_raw(sb, d.ret_type)
+  sb.write_string(" = ")
+  write_raw(sb, d.body)
+}
+
+///|
+fn write_assoc_list(sb : StringBuilder, assocs : Array[AssocDef]) -> Unit {
+  let mut i = 0
+  while i < assocs.length() {
+    sb.write_string(" type " + assocs[i].name)
+    match assocs[i].default {
+      Some(d) => {
+        sb.write_string(" = ")
+        write_raw(sb, d)
+      }
+      None => ()
+    }
+    sb.write_string(";")
+    i = i + 1
+  }
+}
+
+///|
+fn write_class_item(sb : StringBuilder, item : ClassItem) -> Unit {
+  match item {
+    ClassItem::Field(n, ty, v) => {
+      sb.write_string(" let " + n.text)
+      match ty {
+        Some(t) => {
+          sb.write_string(" : ")
+          write_raw(sb, t)
+        }
+        None => ()
+      }
+      sb.write_string(" = ")
+      write_raw(sb, v)
+      sb.write_string(";")
+    }
+    ClassItem::Method(d, is_static) => {
+      sb.write_string(" ")
+      if is_static {
+        sb.write_string("static ")
+      }
+      write_decl(sb, d)
+      sb.write_string(";")
+    }
+    ClassItem::Stmt(r) => {
+      sb.write_string(" ")
+      write_raw(sb, r)
+      sb.write_string(";")
+    }
+  }
+}
+
+///|
 fn write_decl(sb : StringBuilder, d : Decl) -> Unit {
   match d {
-    Decl::Def(def) => {
-      sb.write_string("def " + def.name.text + "(")
-      let mut i = 0
-      while i < def.params.length() {
-        if i > 0 {
-          sb.write_string(", ")
-        }
-        let b = def.params[i]
-        match b.icit {
-          Icit::Impl => {
-            sb.write_string("[" + b.name.text)
-            match b.ty {
-              Raw::Hole => ()
-              t => {
-                sb.write_string(": ")
-                write_raw(sb, t)
-              }
-            }
-            sb.write_string("]")
-          }
-          Icit::Expl => {
-            sb.write_string(b.name.text + " : ")
-            write_raw(sb, b.ty)
-          }
-        }
-        i = i + 1
-      }
-      sb.write_string(") : ")
-      write_raw(sb, def.ret_type)
-      sb.write_string(" = ")
-      write_raw(sb, def.body)
-    }
+    Decl::Def(def) => write_def(sb, def)
     Decl::Println(r) => {
       sb.write_string("println ")
       write_raw(sb, r)
@@ -225,11 +284,115 @@ fn write_decl(sb : StringBuilder, d : Decl) -> Unit {
       }
       sb.write_string(" }")
     }
-    Decl::Trait(t) => sb.write_string("trait " + t.name.text)
-    Decl::Class(c) => sb.write_string("class " + c.name.text)
+    Decl::Trait(t) => {
+      sb.write_string("trait " + t.name.text)
+      write_binders(sb, t.params)
+      if t.supertraits.length() > 0 {
+        sb.write_string(" : ")
+        let mut i = 0
+        while i < t.supertraits.length() {
+          if i > 0 {
+            sb.write_string(" + ")
+          }
+          sb.write_string(t.supertraits[i].text)
+          i = i + 1
+        }
+      }
+      sb.write_string(" {")
+      write_assoc_list(sb, t.assoc_defaults)
+      let mut j = 0
+      while j < t.methods.length() {
+        let m = t.methods[j]
+        sb.write_string(" def " + m.name.text)
+        write_binders(sb, m.params)
+        sb.write_string(" : ")
+        write_raw(sb, m.ret)
+        match m.default_body {
+          Some(b) => {
+            sb.write_string(" = ")
+            write_raw(sb, b)
+          }
+          None => ()
+        }
+        sb.write_string(";")
+        j = j + 1
+      }
+      sb.write_string(" }")
+    }
+    Decl::Class(c) => {
+      sb.write_string("class " + c.name.text)
+      write_binders(sb, c.params)
+      if c.traits.length() > 0 {
+        sb.write_string(" impl ")
+        let mut i = 0
+        while i < c.traits.length() {
+          if i > 0 {
+            sb.write_string(", ")
+          }
+          sb.write_string(c.traits[i].name.text)
+          if c.traits[i].args.length() > 0 {
+            sb.write_string("[")
+            let mut j = 0
+            while j < c.traits[i].args.length() {
+              if j > 0 {
+                sb.write_string(", ")
+              }
+              write_raw(sb, c.traits[i].args[j])
+              j = j + 1
+            }
+            sb.write_string("]")
+          }
+          i = i + 1
+        }
+      }
+      sb.write_string(" {")
+      let mut k = 0
+      while k < c.items.length() {
+        write_class_item(sb, c.items[k])
+        k = k + 1
+      }
+      sb.write_string(" }")
+    }
     Decl::Impl(imp) => {
-      sb.write_string("impl ")
-      write_raw(sb, imp.name)
+      sb.write_string("impl")
+      write_binders(sb, imp.params)
+      if imp.need_create {
+        sb.write_string(" ")
+        write_raw(sb, imp.name)
+      } else {
+        sb.write_string(" " + imp.trait_name.text)
+        if imp.trait_params.length() > 0 {
+          sb.write_string("[")
+          let mut i = 0
+          while i < imp.trait_params.length() {
+            if i > 0 {
+              sb.write_string(", ")
+            }
+            write_raw(sb, imp.trait_params[i])
+            i = i + 1
+          }
+          sb.write_string("]")
+        }
+        sb.write_string(" for ")
+        write_raw(sb, imp.name)
+      }
+      sb.write_string(" {")
+      write_assoc_list(sb, imp.assoc)
+      let mut j = 0
+      while j < imp.methods.length() {
+        sb.write_string(" ")
+        write_decl(sb, imp.methods[j])
+        sb.write_string(";")
+        j = j + 1
+      }
+      let mut k = 0
+      while k < imp.statics.length() {
+        sb.write_string(" static ")
+        write_decl(sb, imp.statics[k])
+        sb.write_string(";")
+        k = k + 1
+      }
+      sb.write_string(" }")
     }
     Decl::Derive(dv) => {
       sb.write_string("#[derive(")

@@ -1670,6 +1670,480 @@ fn Parser::p_struct(self : Parser) -> Decl raise ParseErr {
   })
 }
 
+// ── trait / class / impl (upstream mod.rs 1261-1518) ────────────────────
+
+///|
+priv enum TraitItem {
+  TMethod(Spanned, Array[Binder], Raw, Raw?)
+  TAssoc(Spanned, Raw?)
+}
+
+///|
+priv enum ImplItem {
+  IMethod(Decl)
+  IAssoc(Spanned, Raw?)
+  IStatic(Decl)
+}
+
+///|
+fn Parser::p_ident_spanned(self : Parser) -> Spanned raise ParseErr {
+  if self.peek() != Ident {
+    self.fail("expect identifier")
+  }
+  spanned_of(self.advance())
+}
+
+///|
+/// Optional leading `[params]` group (implicit binders only).
+fn Parser::p_optional_impl_params(self : Parser) -> Array[Binder] {
+  match self.attempt(p => p.p_pi_impl_binder()) {
+    Some(b) => b
+    None => []
+  }
+}
+
+///|
+/// Consume one or more item separators (`;` / newline); report whether any.
+fn Parser::p_item_separator(self : Parser) -> Bool {
+  let mut saw = false
+  while self.at(Semi) || self.at(EndLine) {
+    self.pos = self.pos + 1
+    saw = true
+  }
+  saw
+}
+
+///|
+fn Parser::skip_balanced_squares(self : Parser) -> Unit {
+  let mut depth = 0
+  let mut done = false
+  while !done && self.pos < self.toks.length() {
+    let k = self.peek()
+    if k == LSquare {
+      depth = depth + 1
+    } else if k == RSquare {
+      depth = depth - 1
+    }
+    self.pos = self.pos + 1
+    if depth <= 0 {
+      done = true
+    }
+  }
+}
+
+///|
+/// `[a, b, ...]` argument list (`[ ]` allowed).
+fn Parser::p_bracket_args(self : Parser) -> Array[Raw] raise ParseErr {
+  if self.peek() != LSquare {
+    self.fail("expect `[`")
+  }
+  self.pos = self.pos + 1
+  let out : Array[Raw] = []
+  if !self.at(RSquare) {
+    while true {
+      out.push(self.p_raw())
+      if self.at(Comma) {
+        self.pos = self.pos + 1
+        continue
+      }
+      break
+    }
+  }
+  if self.peek() != RSquare {
+    self.fail("expect `]`")
+  }
+  self.pos = self.pos + 1
+  out
+}
+
+///|
+/// Soft variant: a broken argument list yields no arguments instead of
+/// failing the whole `impl` (upstream `square_cut` behaviour).
+fn Parser::p_bracket_args_soft(self : Parser) -> Array[Raw] {
+  match self.attempt(p => p.p_bracket_args()) {
+    Some(v) => v
+    None => {
+      if self.at(LSquare) {
+        self.skip_balanced_squares()
+      }
+      []
+    }
+  }
+}
+
+///|
+fn Parser::p_trait_item(self : Parser) -> TraitItem raise ParseErr {
+  if self.at(DefKeyword) {
+    self.pos = self.pos + 1
+    let name = if self.at(Ident) || self.at(Op) {
+      spanned_of(self.advance())
+    } else {
+      self.fail("expect method name")
+      Spanned::{ span: empty_span(), text: "_", }
+    }
+    let params = self.p_params()
+    if self.peek() != Colon {
+      self.fail("expect `:` after method parameters")
+    }
+    self.pos = self.pos + 1
+    let ret = self.p_raw()
+    let body = if self.at(Eq) {
+      self.pos = self.pos + 1
+      Some(self.p_raw())
+    } else {
+      None
+    }
+    return TraitItem::TMethod(name, params, ret, body)
+  }
+  // Associated type: `type Elem [= default]` (upstream matches any leading
+  // identifier, so `type` is not a keyword there either).
+  let _kw = self.p_ident_spanned()
+  let name = self.p_ident_spanned()
+  let default = if self.at(Eq) {
+    self.pos = self.pos + 1
+    Some(self.p_raw())
+  } else {
+    None
+  }
+  TraitItem::TAssoc(name, default)
+}
+
+///|
+fn Parser::p_trait_def(self : Parser) -> Decl raise ParseErr {
+  if self.peek() != TraitKeyword {
+    self.fail("expect `trait`")
+  }
+  self.pos = self.pos + 1
+  let name = self.p_ident_spanned()
+  // Supertraits: `trait Sub: Base + Other`.
+  let supers : Array[Spanned] = []
+  if self.at(Colon) {
+    self.pos = self.pos + 1
+    supers.push(self.p_ident_spanned())
+    while self.at(Op) && self.cur().text == "+" {
+      self.pos = self.pos + 1
+      supers.push(self.p_ident_spanned())
+    }
+  }
+  let params = self.p_optional_impl_params()
+  if self.peek() != LCurly {
+    self.fail("expect `{`")
+  }
+  self.pos = self.pos + 1
+  self.skip_endlines()
+  let items : Array[TraitItem] = []
+  if !self.at(RCurly) {
+    while true {
+      items.push(self.p_trait_item())
+      if !self.p_item_separator() {
+        break
+      }
+      if self.at(RCurly) {
+        break
+      }
+    }
+  }
+  if self.peek() != RCurly {
+    self.fail("expect `}`")
+  }
+  self.pos = self.pos + 1
+  // Associated types desugar to trailing implicit parameters
+  // `[Elem : outParam (Type 0)]`.
+  let methods : Array[TraitMethod] = []
+  let assoc_defaults : Array[AssocDef] = []
+  let out_params : Array[Binder] = []
+  let mut i = 0
+  while i < params.length() {
+    out_params.push(params[i])
+    i = i + 1
+  }
+  let mut j = 0
+  while j < items.length() {
+    match items[j] {
+      TraitItem::TMethod(n, ps, ret, body) =>
+        methods.push(TraitMethod::{
+          name: n,
+          params: ps,
+          ret,
+          default_body: body,
+        })
+      TraitItem::TAssoc(n, d) => {
+        let out_param = Raw::App(
+          Raw::Var(Spanned::{ span: n.span, text: "outParam", }),
+          Raw::U(0),
+          Either::Icit(Icit::Expl),
+        )
+        out_params.push(Binder::{ name: n, ty: out_param, icit: Icit::Impl, })
+        assoc_defaults.push(AssocDef::{ name: n.text, default: d, })
+      }
+    }
+    j = j + 1
+  }
+  Decl::Trait(TraitDecl::{
+    name,
+    supertraits: supers,
+    assoc_defaults,
+    params: out_params,
+    methods,
+  })
+}
+
+///|
+fn Parser::p_class_field(self : Parser) -> ClassItem raise ParseErr {
+  if self.peek() != LetKeyword {
+    self.fail("expect `let`")
+  }
+  self.pos = self.pos + 1
+  let name = self.p_ident_spanned()
+  let ty = if self.at(Colon) {
+    self.pos = self.pos + 1
+    Some(self.p_raw())
+  } else {
+    None
+  }
+  if self.peek() != Eq {
+    self.fail("expect `=`")
+  }
+  self.pos = self.pos + 1
+  let value = self.p_raw()
+  ClassItem::Field(name, ty, value)
+}
+
+///|
+fn Parser::p_static_def(self : Parser) -> Decl raise ParseErr {
+  if self.peek() != Ident {
+    self.fail("expect `static`")
+  }
+  self.pos = self.pos + 1
+  self.p_def()
+}
+
+///|
+fn Parser::p_class_item(self : Parser) -> ClassItem raise ParseErr {
+  match self.attempt(p => p.p_class_field()) {
+    Some(v) => return v
+    None => ()
+  }
+  match self.attempt(p => p.p_def()) {
+    Some(d) => return ClassItem::Method(d, false)
+    None => ()
+  }
+  match self.attempt(p => p.p_static_def()) {
+    Some(d) => return ClassItem::Method(d, true)
+    None => ()
+  }
+  let lhs = self.p_expr()
+  if self.at(AssignEq) {
+    let op = self.cur()
+    self.pos = self.pos + 1
+    let rhs = self.p_expr()
+    return ClassItem::Stmt(
+      Raw::App(
+        Raw::Obj(lhs, Spanned::{ span: op.span, text: ":=", }),
+        rhs,
+        Either::Icit(Icit::Expl),
+      ),
+    )
+  }
+  ClassItem::Stmt(lhs)
+}
+
+///|
+fn Parser::p_class_trait(self : Parser) -> ClassTrait raise ParseErr {
+  let name = self.p_ident_spanned()
+  let args = if self.at(LSquare) {
+    self.pos = self.pos + 1
+    let out : Array[Raw] = []
+    if !self.at(RSquare) {
+      while true {
+        out.push(self.p_raw())
+        if self.at(Comma) {
+          self.pos = self.pos + 1
+          continue
+        }
+        break
+      }
+    }
+    if self.peek() != RSquare {
+      self.fail("expect `]`")
+    }
+    self.pos = self.pos + 1
+    out
+  } else {
+    []
+  }
+  ClassTrait::{ name, args, }
+}
+
+///|
+fn Parser::p_class(self : Parser) -> Decl raise ParseErr {
+  if self.peek() != ClassKeyword {
+    self.fail("expect `class`")
+  }
+  self.pos = self.pos + 1
+  let name = self.p_ident_spanned()
+  let params = self.p_optional_impl_params()
+  let traits : Array[ClassTrait] = []
+  if self.at(ImplKeyword) {
+    self.pos = self.pos + 1
+    traits.push(self.p_class_trait())
+    while self.at(Comma) {
+      self.pos = self.pos + 1
+      traits.push(self.p_class_trait())
+    }
+  }
+  if self.peek() != LCurly {
+    self.fail("expect `{`")
+  }
+  self.pos = self.pos + 1
+  self.skip_endlines()
+  let items : Array[ClassItem] = []
+  if !self.at(RCurly) {
+    while true {
+      items.push(self.p_class_item())
+      if !self.p_item_separator() {
+        break
+      }
+      if self.at(RCurly) {
+        break
+      }
+    }
+  }
+  if self.peek() != RCurly {
+    self.fail("expect `}`")
+  }
+  self.pos = self.pos + 1
+  Decl::Class(ClassDecl::{ name, params, traits, items, })
+}
+
+///|
+fn Parser::p_impl_item(self : Parser) -> ImplItem raise ParseErr {
+  match self.attempt(p => p.p_def()) {
+    Some(d) => return ImplItem::IMethod(d)
+    None => ()
+  }
+  // Associated type assignment: `type Elem = X`.
+  match self.attempt(p => p.p_assoc_assign()) {
+    Some(a) => return ImplItem::IAssoc(a.0, a.1)
+    None => ()
+  }
+  let d = self.p_static_def()
+  ImplItem::IStatic(d)
+}
+
+///|
+fn Parser::p_assoc_assign(self : Parser) -> (Spanned, Raw?) raise ParseErr {
+  let _kw = self.p_ident_spanned()
+  let name = self.p_ident_spanned()
+  let value = if self.at(Eq) {
+    self.pos = self.pos + 1
+    Some(self.p_raw())
+  } else {
+    None
+  }
+  (name, value)
+}
+
+///|
+fn Parser::p_impl_body(
+  self : Parser,
+) -> (Array[Decl], Array[AssocDef], Array[Decl]) raise ParseErr {
+  if self.peek() != LCurly {
+    self.fail("expect `{`")
+  }
+  self.pos = self.pos + 1
+  self.skip_endlines()
+  let methods : Array[Decl] = []
+  let assoc : Array[AssocDef] = []
+  let statics : Array[Decl] = []
+  if !self.at(RCurly) {
+    while true {
+      match self.p_impl_item() {
+        ImplItem::IMethod(d) => methods.push(d)
+        ImplItem::IAssoc(n, v) =>
+          assoc.push(AssocDef::{ name: n.text, default: v, })
+        ImplItem::IStatic(d) => statics.push(d)
+      }
+      if !self.p_item_separator() {
+        break
+      }
+      if self.at(RCurly) {
+        break
+      }
+    }
+  }
+  if self.peek() != RCurly {
+    self.fail("expect `}`")
+  }
+  self.pos = self.pos + 1
+  (methods, assoc, statics)
+}
+
+///|
+fn Parser::p_impl_for_form(self : Parser) -> Decl raise ParseErr {
+  if self.peek() != ImplKeyword {
+    self.fail("expect `impl`")
+  }
+  self.pos = self.pos + 1
+  let params = self.p_optional_impl_params()
+  let trait_name = self.p_ident_spanned()
+  let trait_params = self.p_bracket_args_soft()
+  if self.peek() != ForKeyword {
+    self.fail("expect `for`")
+  }
+  self.pos = self.pos + 1
+  let name = self.p_raw()
+  let (methods, assoc, statics) = self.p_impl_body()
+  Decl::Impl(ImplDecl::{
+    name,
+    params,
+    trait_name,
+    trait_params,
+    methods,
+    assoc,
+    statics,
+    from_class: false,
+    need_create: false,
+  })
+}
+
+///|
+fn Parser::p_impl(self : Parser) -> Decl raise ParseErr {
+  match self.attempt(p => p.p_impl_for_form()) {
+    Some(d) => return d
+    None => ()
+  }
+  // Inherent impl: `impl T { ... }` gets a synthesized trait name.
+  if self.peek() != ImplKeyword {
+    self.fail("expect `impl`")
+  }
+  self.pos = self.pos + 1
+  let params = self.p_optional_impl_params()
+  let name = self.p_raw()
+  let (methods, assoc, statics) = self.p_impl_body()
+  let synth = match name {
+    Raw::Var(n) => "$inherent$" + n.text
+    _ => "$inherent"
+  }
+  let trait_params : Array[Raw] = []
+  let mut i = 0
+  while i < params.length() {
+    trait_params.push(Raw::Var(params[i].name))
+    i = i + 1
+  }
+  Decl::Impl(ImplDecl::{
+    name,
+    params,
+    trait_name: Spanned::{ span: empty_span(), text: synth, },
+    trait_params,
+    methods,
+    assoc,
+    statics,
+    from_class: false,
+    need_create: true,
+  })
+}
+
 ///|
 fn Parser::p_decl_plain(self : Parser) -> Decl raise ParseErr {
   if self.at(Op) && self.cur().text == "#" {
@@ -1694,14 +2168,17 @@ fn Parser::p_decl_plain(self : Parser) -> Decl raise ParseErr {
     Some(d) => return d
     None => ()
   }
-  if self.at(TraitKeyword) {
-    self.fail("`trait` declarations are not ported yet")
+  match self.attempt(p => p.p_trait_def()) {
+    Some(d) => return d
+    None => ()
   }
-  if self.at(ClassKeyword) {
-    self.fail("`class` declarations are not ported yet")
+  match self.attempt(p => p.p_class()) {
+    Some(d) => return d
+    None => ()
   }
-  if self.at(ImplKeyword) {
-    self.fail("`impl` declarations are not ported yet")
+  match self.attempt(p => p.p_impl()) {
+    Some(d) => return d
+    None => ()
   }
   if self.at(MacroKeyword) {
     self.fail("`macro_rules` is not ported yet")
