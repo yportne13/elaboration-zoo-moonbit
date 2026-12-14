@@ -47,7 +47,9 @@ Two secondary motivations:
 - [x] CI: `moon fmt` + `moon check --deny-warn` + `moon test` on Linux and Windows
 - [x] Lexer, AST, expression/pattern grammar and declarations ([`src/parser`](src/parser/README.md))
 - [x] `macro_rules`: matcher, transcriber and expansion
-- [ ] Value layer: terms, values, force / quote / rename (the `L01_nbe` benchmark shape)
+- [x] Value layer core: `Tm`/`Val`/`Env`/`Closure` + eval / force / quote ([`src/nbe`](src/nbe/README.md))
+- [ ] Value layer extension: `Sum`/`SumCase`/`Match` projection, metavariables, pattern refinement
+- [ ] Elaboration: bidirectional checking `Raw → Tm`
 - [ ] Bidirectional elaboration: metas, pattern unification, implicits, pruning
 - [ ] Dependent pattern matching and coverage checking
 - [ ] `trait`/`impl` typeclass solving, `macro_rules`, qualified dispatch
