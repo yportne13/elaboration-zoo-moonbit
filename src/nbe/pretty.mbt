@@ -75,6 +75,74 @@ fn write_tm(sb : StringBuilder, stack : Array[String], tm : Tm) -> Unit {
     LiteralType => sb.write_string("LiteralType")
     LiteralIntro(s) => sb.write_string("\"" + s + "\"")
     Prim(name) => sb.write_string("#" + name)
+    Sum(name, params, cases) => {
+      sb.write_string("enum " + name)
+      let mut i = 0
+      while i < params.length() {
+        sb.write_string(" ")
+        if i > 0 {
+          sb.write_string(",")
+        }
+        sb.write_string(params[i].name + "=")
+        write_tm(sb, stack, params[i].value)
+        i = i + 1
+      }
+      sb.write_string(" {")
+      let mut j = 0
+      while j < cases.length() {
+        sb.write_string(" " + cases[j])
+        j = j + 1
+      }
+      sb.write_string(" }")
+    }
+    SumCase(sc) => {
+      write_tm(sb, stack, sc.typ)
+      sb.write_string("#" + sc.case_name)
+      let mut i = 0
+      while i < sc.datas.length() {
+        sb.write_string(" ")
+        write_tm(sb, stack, sc.datas[i].value)
+        i = i + 1
+      }
+    }
+    Match(scrut, arms) => {
+      sb.write_string("match ")
+      write_tm(sb, stack, scrut)
+      sb.write_string(" {")
+      let mut i = 0
+      while i < arms.length() {
+        sb.write_string(" ")
+        write_pat(sb, arms[i].pat)
+        sb.write_string(" => ")
+        write_tm(sb, stack, arms[i].body)
+        sb.write_string(" |")
+        i = i + 1
+      }
+      sb.write_string(" }")
+    }
+  }
+}
+
+///|
+fn write_pat(sb : StringBuilder, pat : PatternDetail) -> Unit {
+  match pat {
+    PDAny => sb.write_string("_")
+    PDBind(n) => sb.write_string(n)
+    PDCon(name, subs) => {
+      sb.write_string(name)
+      if subs.length() > 0 {
+        sb.write_string("(")
+        let mut i = 0
+        while i < subs.length() {
+          if i > 0 {
+            sb.write_string(", ")
+          }
+          write_pat(sb, subs[i])
+          i = i + 1
+        }
+        sb.write_string(")")
+      }
+    }
   }
 }
 

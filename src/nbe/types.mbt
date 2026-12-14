@@ -47,6 +47,45 @@ pub(all) struct Closure {
 }
 
 ///|
+/// Parameter of a sum type: name, current argument value and its type.
+pub(all) struct SumParam {
+  name : String
+  value : Tm
+  ty : Tm
+  icit : Icit
+}
+
+///|
+/// Data field of a constructor term.
+pub(all) struct SumData {
+  name : String
+  value : Tm
+  icit : Icit
+}
+
+///|
+/// Compiled (checked) pattern: what the runtime matcher consumes.
+pub(all) enum PatternDetail {
+  PDAny
+  PDBind(String)
+  PDCon(String, Array[PatternDetail])
+}
+
+///|
+/// One arm of a compiled match.
+pub(all) struct MatchArm {
+  pat : PatternDetail
+  body : Tm
+}
+
+///|
+/// Result of a successful match: branch body plus its environment.
+pub(all) struct MatchResult {
+  body : Tm
+  env : Env
+}
+
+///|
 /// Core terms (checked syntax).
 pub(all) enum Tm {
   /// De Bruijn index.
@@ -65,6 +104,37 @@ pub(all) enum Tm {
   LiteralType
   LiteralIntro(String)
   Prim(String)
+  /// Sum type body: name, parameters, constructor names.
+  Sum(String, Array[SumParam], Array[String])
+  /// Constructor value: the (instantiated) type, case name, fields.
+  SumCase(SumCaseTm)
+  /// Compiled match: scrutinee plus arms.
+  Match(Tm, Array[MatchArm])
+}
+
+///|
+/// Constructor term payload.
+pub(all) struct SumCaseTm {
+  typ : Tm
+  case_name : String
+  datas : Array[SumData]
+}
+
+///|
+/// Parameter of a semantic sum type.
+pub(all) struct SumParamVal {
+  name : String
+  value : Val
+  ty : Val
+  icit : Icit
+}
+
+///|
+/// Data field of a semantic constructor value.
+pub(all) struct SumDataVal {
+  name : String
+  value : Val
+  icit : Icit
 }
 
 ///|
@@ -81,6 +151,12 @@ pub(all) enum Val {
   LiteralType
   LiteralIntro(String)
   Prim(String, Spine)
+  /// Instantiated sum type: name, parameters, constructor names.
+  Sum(String, Array[SumParamVal], Array[String])
+  /// Constructor value: type, case name, fields.
+  SumCase(Val, String, Array[SumDataVal])
+  /// Stuck match: scrutinee, captured environment, arms, pending arguments.
+  Match(Val, Env, Array[MatchArm], Array[(Val, Icit)])
 }
 
 ///|

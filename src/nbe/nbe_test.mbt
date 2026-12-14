@@ -137,3 +137,143 @@ test "unbound de Bruijn index reports an error" {
     ),
   )
 }
+
+///|
+fn nat_val() -> @nbe.Val {
+  @nbe.Val::Sum("Nat", [], ["zero", "succ"])
+}
+
+///|
+fn nat_ctor_decls(c : @nbe.Compiler) -> Unit {
+  c.add_decl("Nat", nat_val())
+  c.add_decl("zero", @nbe.Val::SumCase(nat_val(), "zero", []))
+  c.add_decl(
+    "succ",
+    @nbe.Val::Lam("n", @nbe.Icit::Expl, @nbe.Closure::{
+      env: @nbe.ENil,
+      body: @nbe.Tm::SumCase(@nbe.SumCaseTm::{
+        typ: @nbe.Tm::Decl("Nat"),
+        case_name: "succ",
+        datas: [
+          @nbe.SumData::{ name: "n", value: v(0), icit: @nbe.Icit::Expl, },
+        ],
+      }),
+    }),
+  )
+}
+
+///|
+fn trivial_match(scrut : @nbe.Tm) -> @nbe.Tm {
+  @nbe.Tm::Match(scrut, [
+    @nbe.MatchArm::{ pat: @nbe.PatternDetail::PDAny, body: v(0), },
+  ])
+}
+
+///|
+test "constructor values are neutral data" {
+  let c = @nbe.Compiler::new()
+  nat_ctor_decls(c)
+  let n = try! c.normalize(
+    @nbe.Tm::App(@nbe.Tm::Decl("succ"), @nbe.Tm::Decl("zero"), @nbe.Icit::Expl),
+  )
+  inspect(
+    n.pretty(),
+    content=(
+      #|enum Nat { zero succ }#succ enum Nat { zero succ }#zero
+    ),
+  )
+}
+
+///|
+test "projection finds a constructor field" {
+  let c = @nbe.Compiler::new()
+  nat_ctor_decls(c)
+  let n = try! c.normalize(
+    @nbe.Tm::Obj(
+      @nbe.Tm::App(
+        @nbe.Tm::Decl("succ"),
+        @nbe.Tm::Decl("zero"),
+        @nbe.Icit::Expl,
+      ),
+      "n",
+    ),
+  )
+  inspect(
+    n.pretty(),
+    content=(
+      #|enum Nat { zero succ }#zero
+    ),
+  )
+}
+
+///|
+test "wildcard match returns the scrutinee" {
+  let c = @nbe.Compiler::new()
+  nat_ctor_decls(c)
+  let n = try! c.normalize(
+    trivial_match(
+      @nbe.Tm::App(
+        @nbe.Tm::Decl("succ"),
+        @nbe.Tm::Decl("zero"),
+        @nbe.Icit::Expl,
+      ),
+    ),
+  )
+  inspect(
+    n.pretty(),
+    content=(
+      #|enum Nat { zero succ }#succ enum Nat { zero succ }#zero
+    ),
+  )
+}
+
+///|
+test "constructor pattern extracts the field" {
+  let c = @nbe.Compiler::new()
+  nat_ctor_decls(c)
+  let arms = [
+    @nbe.MatchArm::{ pat: @nbe.PatternDetail::PDCon("zero", []), body: v(0), },
+    @nbe.MatchArm::{
+      pat: @nbe.PatternDetail::PDCon("succ", [@nbe.PatternDetail::PDBind("n")]),
+      body: v(0),
+    },
+  ]
+  let n = try! c.normalize(
+    @nbe.Tm::Match(
+      @nbe.Tm::App(
+        @nbe.Tm::Decl("succ"),
+        @nbe.Tm::Decl("zero"),
+        @nbe.Icit::Expl,
+      ),
+      arms,
+    ),
+  )
+  inspect(
+    n.pretty(),
+    content=(
+      #|enum Nat { zero succ }#zero
+    ),
+  )
+}
+
+///|
+test "match on a neutral scrutinee stays stuck" {
+  let c = @nbe.Compiler::new()
+  nat_ctor_decls(c)
+  // Arm body is a global, so readback stays in scope. (Arm bodies that
+  // reference the match binders are a known readback limitation — see
+  // src/nbe/README.md.)
+  let arms = [
+    @nbe.MatchArm::{
+      pat: @nbe.PatternDetail::PDAny,
+      body: @nbe.Tm::Decl("zero"),
+    },
+  ]
+  let n = try! c.normalize(@nbe.Tm::Match(@nbe.Tm::Decl("x"), arms))
+  inspect(
+    n.pretty(),
+    content=(
+      #|match x { _ => zero | }
+    ),
+  )
+}

@@ -48,7 +48,8 @@ Two secondary motivations:
 - [x] Lexer, AST, expression/pattern grammar and declarations ([`src/parser`](src/parser/README.md))
 - [x] `macro_rules`: matcher, transcriber and expansion
 - [x] Value layer core: `Tm`/`Val`/`Env`/`Closure` + eval / force / quote ([`src/nbe`](src/nbe/README.md))
-- [ ] Value layer extension: `Sum`/`SumCase`/`Match` projection, metavariables, pattern refinement
+- [x] Value layer extension: `Sum`/`SumCase`/`Match` projection and compiled-pattern matching
+- [ ] Value layer extension: metavariables, pattern refinement, primitives
 - [ ] Elaboration: bidirectional checking `Raw → Tm`
 - [ ] Bidirectional elaboration: metas, pattern unification, implicits, pruning
 - [ ] Dependent pattern matching and coverage checking
